@@ -14,3 +14,20 @@ jobs:
   ci:
     uses: OxideAV/.github/.github/workflows/crate-ci.yml@master
     secrets: inherit
+
+  verified-ci:
+    name: CI
+    needs: ci
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Require the full build, test and lint matrix
+        run: test "${{ needs.ci.result }}" = success
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify the crate builds from the packaged files
+        run: cargo package
