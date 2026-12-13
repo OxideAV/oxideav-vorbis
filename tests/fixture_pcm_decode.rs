@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test fixture_pcm_decode -- --ignored`.
+//!
 //! End-to-end Vorbis I decode → PCM, sample-exact against the staged
 //! `docs/audio/vorbis/fixtures/*/expected.wav` reference dumps.
 //!
@@ -34,17 +36,6 @@
 //! it only coalesces lacing-segmented packets for a single logical
 //! bitstream, enough to feed the public `StreamingDecoder` path. It is
 //! not part of the crate's API surface and never compiles into `src/`.
-//!
-//! # Standalone-CI skip
-//!
-//! The fixtures live in the umbrella workspace's `docs/` submodule, which
-//! is **not** checked out when the crate is built standalone (the
-//! per-crate CI clones only this repo). When the fixtures directory is
-//! absent each test prints a skip notice and returns `Ok` rather than
-//! failing — the assertions run in the umbrella workspace (and locally),
-//! where `docs/` is present. This is data availability, not a disabled
-//! test: there is no `#[ignore]`, and the test body runs in full wherever
-//! the corpus exists.
 
 use oxideav_vorbis::{
     AudioDecoderState, StreamingDecoder, StreamingFrame, parse_identification_header,
@@ -57,22 +48,7 @@ use oxideav_vorbis::{
 /// Vorbis-specific normalization factor is exactly 1.0.
 const IMDCT_SCALE: f32 = 1.0;
 
-/// Root of the staged Vorbis fixtures (umbrella `docs/` submodule).
-fn fixtures_root() -> String {
-    format!(
-        "{}/../../docs/audio/vorbis/fixtures",
-        env!("CARGO_MANIFEST_DIR")
-    )
-}
-
-/// `true` when the umbrella `docs/` submodule with the fixtures is
-/// checked out. The standalone per-crate CI clones only this repo, so the
-/// fixtures are absent there and the corpus tests skip (see module
-/// header).
-fn fixtures_available() -> bool {
-    std::path::Path::new(&fixtures_root()).is_dir()
-}
-
+const FIXTURES_ROOT: &str = "../../docs/audio/vorbis/fixtures";
 /// Minimal RFC-3533 Ogg page de-framer (test scaffolding only).
 ///
 /// Walks pages sequentially, coalescing each page's lacing segments into
@@ -93,16 +69,12 @@ fn ogg_packets(data: &[u8]) -> Vec<Vec<u8>> {
         let seg_count = data[pos + 26] as usize;
         let seg_table_start = pos + 27;
         let body_start = seg_table_start + seg_count;
-        if body_start > data.len() {
-            break;
-        }
+        assert!(body_start <= data.len(), "truncated Ogg segment table");
         let seg_table = &data[seg_table_start..body_start];
         let mut body = body_start;
         for &lace in seg_table {
             let l = lace as usize;
-            if body + l > data.len() {
-                break;
-            }
+            assert!(body + l <= data.len(), "truncated Ogg segment");
             pending.extend_from_slice(&data[body..body + l]);
             body += l;
             if l < 255 {
@@ -111,9 +83,8 @@ fn ogg_packets(data: &[u8]) -> Vec<Vec<u8>> {
         }
         pos = body;
     }
-    if !pending.is_empty() {
-        packets.push(pending);
-    }
+    assert_eq!(pos, data.len(), "truncated Ogg page");
+    assert!(pending.is_empty(), "unfinished Ogg packet");
     packets
 }
 
@@ -126,7 +97,11 @@ fn wav_s16(data: &[u8]) -> Vec<i16> {
             as usize;
         let start = pos + 8;
         if id == b"data" {
-            let end = (start + sz).min(data.len());
+            assert!(
+                sz > 0 && sz.is_multiple_of(2) && sz <= data.len() - start,
+                "empty or truncated WAV data"
+            );
+            let end = start + sz;
             return data[start..end]
                 .as_chunks::<2>()
                 .0
@@ -143,7 +118,7 @@ fn wav_s16(data: &[u8]) -> Vec<i16> {
 /// Vorbis bitstream channel order) through the full public
 /// `StreamingDecoder::push_packet` path. Returns the per-channel rows.
 fn decode_fixture(dir: &str) -> Vec<Vec<f32>> {
-    let base = format!("{}/{}", fixtures_root(), dir);
+    let base = format!("{}/{}", FIXTURES_ROOT, dir);
     let ogg = std::fs::read(format!("{base}/input.ogg")).expect("fixture input.ogg present");
     let packets = ogg_packets(&ogg);
     assert!(
@@ -197,11 +172,7 @@ fn decode_fixture(dir: &str) -> Vec<Vec<f32>> {
 /// interleave order, so a multi-channel fixture supplies the §4.3.9
 /// permutation here (mono / stereo are the identity).
 fn assert_fixture_sample_exact(dir: &str, wav_from_bitstream: &[usize]) {
-    if !fixtures_available() {
-        eprintln!("SKIP {dir}: docs/ fixtures submodule not checked out (standalone CI)");
-        return;
-    }
-    let base = format!("{}/{}", fixtures_root(), dir);
+    let base = format!("{}/{}", FIXTURES_ROOT, dir);
     let wav = std::fs::read(format!("{base}/expected.wav")).expect("expected.wav present");
     let expected = wav_s16(&wav);
     assert!(!expected.is_empty(), "{dir}: expected.wav has no samples");
@@ -214,7 +185,15 @@ fn assert_fixture_sample_exact(dir: &str, wav_from_bitstream: &[usize]) {
         "{dir}: channel permutation length {} != decoded channels {ch}",
         wav_from_bitstream.len()
     );
+    assert!(
+        expected.len().is_multiple_of(ch),
+        "{dir}: incomplete PCM frame"
+    );
     let frames = per_ch[0].len();
+    assert!(
+        per_ch.iter().all(|row| row.len() == frames),
+        "{dir}: unequal channel lengths"
+    );
     assert!(
         frames * ch >= expected.len(),
         "{dir}: decoded {} samples < expected {}",
@@ -253,37 +232,44 @@ fn identity(ch: usize) -> Vec<usize> {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn mono_22050_low_rate_decodes_sample_exact() {
     assert_fixture_sample_exact("mono-22050-low-rate", &identity(1));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn mono_44100_q5_typical_decodes_sample_exact() {
     assert_fixture_sample_exact("mono-44100-q5-typical", &identity(1));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn stereo_44100_q5_typical_decodes_sample_exact() {
     assert_fixture_sample_exact("stereo-44100-q5-typical", &identity(2));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn stereo_44100_q10_decodes_sample_exact() {
     assert_fixture_sample_exact("stereo-44100-q10", &identity(2));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn stereo_44100_q_minus_1_decodes_sample_exact() {
     // Lowest quality (q−1): aggressive coupling / coarse quantization.
     assert_fixture_sample_exact("stereo-44100-q-1", &identity(2));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn stereo_96000_high_rate_decodes_sample_exact() {
     assert_fixture_sample_exact("stereo-96000-high-rate", &identity(2));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn noise_stream_decodes_sample_exact() {
     // Full residue payload (no floor short-circuit): exercises residue
     // formats + the dot product + IMDCT on dense spectra.
@@ -291,11 +277,13 @@ fn noise_stream_decodes_sample_exact() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn mode_floor1_only_decodes_sample_exact() {
     assert_fixture_sample_exact("mode-floor1-only", &identity(1));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn mode_floor0_lsp_decodes_sample_exact() {
     // The only floor-0 (LSP) stream in the corpus — hand-crafted from
     // the spec, per its notes.md, because reference encoders never
@@ -310,17 +298,20 @@ fn mode_floor0_lsp_decodes_sample_exact() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn stereo_cbr_128kbps_decodes_sample_exact() {
     assert_fixture_sample_exact("stereo-cbr-128kbps", &identity(2));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn mode_residue_types_0_1_2_decodes_sample_exact() {
     // Exercises all three residue formats in one stream.
     assert_fixture_sample_exact("mode-residue-types-0-1-2", &identity(2));
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn transient_blocksize_switch_decodes_sample_exact() {
     // Block-size switching: short ↔ long transitions exercise the
     // §1.3.2 hybrid window halves and the §4.3.8 mixed-length overlap-add.
@@ -328,6 +319,7 @@ fn transient_blocksize_switch_decodes_sample_exact() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/vorbis/fixtures checkout"]
 fn channel_5_1_decodes_sample_exact() {
     // 5.1 surround. The decoder emits §4.3.2 bitstream order
     // [FL, FC, FR, RL, RR, LFE] (the §4.3.9 LAYOUT_6 the `channel_order`
