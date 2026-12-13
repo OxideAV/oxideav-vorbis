@@ -410,7 +410,7 @@ fn envelope_to_bark_power(envelope: &[f32], rate: u32, bark_map_size: u32) -> Ve
 /// bin (the forward-MDCT magnitude domain). The fit:
 ///
 /// 1. folds the envelope's **power** onto the §6.2.3 Bark-bucket grid
-///    ([`envelope_to_bark_power`]) so the model sees the spectrum in the
+///    (`envelope_to_bark_power`) so the model sees the spectrum in the
 ///    domain the LSP angles live in;
 /// 2. inverse-DFTs that power spectrum to `order + 1` autocorrelation lags
 ///    ([`crate::floor0_lsp::autocorrelation_from_power`]);

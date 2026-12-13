@@ -271,7 +271,7 @@ impl VorbisDecoder {
 ///
 /// # Errors
 ///
-/// [`Error::InvalidData`](oxideav_core::Error::InvalidData) when a
+/// [`Error::InvalidData`] when a
 /// non-empty `extradata` does not unlace into the three §4.2 headers
 /// in order.
 pub fn make_decoder(params: &CodecParameters) -> Result<Box<dyn Decoder>> {

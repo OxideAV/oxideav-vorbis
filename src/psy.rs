@@ -89,8 +89,8 @@ pub struct PsyConfig {
     /// by, scaled by each band's noisiness `1 − tonality` and by how
     /// far the band sits below the frame's loudest band (nothing
     /// within 20 dB of it, the full margin from 40 dB down — see
-    /// [`NOISE_MARGIN_ONSET_DB`]) — the low-rate lever that spends the
-    /// noise-masking-noise offset's conservatism ([`NOISE_OFFSET_DB`])
+    /// `NOISE_MARGIN_ONSET_DB`) — the low-rate lever that spends the
+    /// noise-masking-noise offset's conservatism (`NOISE_OFFSET_DB`)
     /// on *hiss under a bed* without touching the tonal maskers'
     /// protection or the frame's own noise-like content: raising every
     /// threshold uniformly ([`Self::threshold_offset_db`]) lets the

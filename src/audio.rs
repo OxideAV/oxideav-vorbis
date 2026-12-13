@@ -73,7 +73,7 @@
 //! deferral to external reference `[1]` by observing that the IMDCT
 //! kernel is generic DSP restated in three adjacent in-repo specs (ATSC
 //! A/52 §7.9.4, ISO/IEC 14496-3 §4.6.x, IETF RFC 6716 §4.3.7) and giving
-//! the canonical formula that [`crate::imdct`] implements. The only
+//! the canonical formula that `crate::imdct` implements. The only
 //! Vorbis-specific piece still deferred is the **normalization scalar**
 //! — the cross-reference notes the scalar "falls out of matching the
 //! fixture traces," and the staged traces under

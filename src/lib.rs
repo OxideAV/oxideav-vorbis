@@ -42,7 +42,7 @@
 //! [`audio`]. The top-level [`decode_packet`] still returns at the
 //! §4.3.7 boundary because wiring the IMDCT into the per-packet
 //! driver depends on pinning the Vorbis-specific normalization
-//! factor (see [`imdct`] doc) — a follow-up round once the fixture
+//! factor (see `imdct` doc) — a follow-up round once the fixture
 //! traces under `docs/audio/vorbis/fixtures/` extend through the
 //! post-IMDCT trace point. Round 15 lands the §4.3.8 overlap-add
 //! primitive as a standalone, IMDCT-independent math module ready to
@@ -50,7 +50,7 @@
 //! Round 16 lands the §4.3.7 inverse-MDCT cosine-summation kernel as
 //! a standalone primitive — the direct O(N²) reference form derived
 //! from the in-repo clean-room cross-reference document
-//! `docs/audio/vorbis/imdct-cross-reference.md`; see [`imdct`]. Round 17
+//! `docs/audio/vorbis/imdct-cross-reference.md`; see `imdct`. Round 17
 //! wires the §4.3.7 IMDCT and §4.3.6 windowing into the per-packet
 //! driver: [`decode_audio_packet_windowed`] and the convenience
 //! [`decode_one_packet_windowed`] entry point return per-channel
@@ -124,11 +124,11 @@
 //! Round 29 (umbrella round 243) lands the §4.3.7 forward-MDCT
 //! cosine-summation kernel as a standalone primitive — the
 //! encoder-side counterpart to the round-16 inverse-MDCT kernel.
-//! See [`mdct`]. The forward kernel is the linear matrix-transpose
+//! See `mdct`. The forward kernel is the linear matrix-transpose
 //! of the IMDCT kernel; the two directions share one cosine matrix
 //! and the derived identity `mdct(imdct(X)) == (N/2) · X` holds at
 //! every legal blocksize. The derivation is laid out in the
-//! [`mdct`] module documentation and uses only the IMDCT formula
+//! `mdct` module documentation and uses only the IMDCT formula
 //! already in `docs/audio/vorbis/imdct-cross-reference.md`.
 //!
 //! Round 33 (umbrella round 255) lands the §4.3.5 forward channel

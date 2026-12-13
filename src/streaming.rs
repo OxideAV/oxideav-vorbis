@@ -42,7 +42,7 @@
 //!
 //! The result is exactly the data flow Vorbis I §4.3 prescribes from a
 //! parsed audio packet to PCM, modulo the still-deferred IMDCT
-//! normalization scalar (see [`crate::imdct`] for the docs-gap details).
+//! normalization scalar (see `crate::imdct` for the docs-gap details).
 //! The `imdct_scale: f32` knob propagates through unchanged: by linearity
 //! of the IMDCT kernel, scaling it by `α` scales every output PCM sample
 //! by `α`.

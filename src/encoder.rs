@@ -6947,7 +6947,7 @@ impl oxideav_core::Encoder for VorbisStreamEncoder {
 ///
 /// # Errors
 ///
-/// [`oxideav_core::Error::Invalid`]-flavoured errors for missing /
+/// `oxideav_core::Error::Invalid`-flavoured errors for missing /
 /// out-of-range parameters.
 pub fn make_encoder(
     params: &oxideav_core::CodecParameters,

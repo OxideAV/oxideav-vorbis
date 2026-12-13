@@ -22,18 +22,18 @@
 //!
 //! # Two stages
 //!
-//! 1. **Packet decode (§6.2.2).** Read the [amplitude] field
+//! 1. **Packet decode (§6.2.2).** Read the `amplitude` field
 //!    (`floor0_amplitude_bits` bits). If zero the channel has no energy
 //!    this frame and decode returns [`Floor0Curve::Unused`]. Otherwise
-//!    read the [booknumber] (`ilog([floor0_number_of_books])` bits),
+//!    read the `booknumber` (`ilog([floor0_number_of_books])` bits),
 //!    validate it against `floor0_book_list.len()` (§6.2.2 step 5
 //!    undecodability), then loop reading VQ vectors from
 //!    `floor0_book_list[booknumber]` and concatenating them into
-//!    [coefficients] until the vector reaches at least `floor0_order`
-//!    elements. Each VQ vector has [last] added cumulatively (§6.2.2
+//!    `coefficients` until the vector reaches at least `floor0_order`
+//!    elements. Each VQ vector has `last` added cumulatively (§6.2.2
 //!    steps 6..9), then concatenated (step 10). The spec explicitly
 //!    permits the loop to over-read: "the number of scalars read into
-//!    the vector [coefficients] may be greater than [floor0_order],
+//!    the vector `coefficients` may be greater than `floor0_order`,
 //!    the number actually required for curve computation … extra
 //!    values are not used and may be ignored or discarded."
 //!
@@ -52,7 +52,7 @@
 //! Per §6.2.2: "an end-of-packet condition during decode should be
 //! considered a nominal occurrence; if end-of-packet is reached during
 //! any read operation above, floor decode is to return 'unused' status
-//! as if the [amplitude] value had read zero at the beginning of
+//! as if the `amplitude` value had read zero at the beginning of
 //! decode." [`Floor0Decoder::decode`] therefore folds every
 //! end-of-packet into [`Floor0Curve::Unused`].
 
@@ -65,7 +65,7 @@ use oxideav_core::bits::BitReaderLsb;
 /// Result of a floor 0 packet decode.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Floor0Curve {
-    /// The channel carried no audio energy this frame (the [amplitude]
+    /// The channel carried no audio energy this frame (the `amplitude`
     /// field was zero, or an end-of-packet condition occurred during
     /// decode). §4.3.2 step 6 sets `[no_residue]` true for this channel.
     Unused,
@@ -102,7 +102,7 @@ pub enum Floor0Error {
     /// `floor0_bark_map_size` was zero. The §6.2.3 `π × map[i] /
     /// bark_map_size` angle computation would divide by zero.
     ZeroBarkMapSize,
-    /// `floor0_amplitude_bits` was zero — the [amplitude] field would
+    /// `floor0_amplitude_bits` was zero — the `amplitude` field would
     /// always read 0 and decode would always return [`Floor0Curve::Unused`].
     /// The spec does not explicitly forbid this but it makes the floor
     /// permanently unused, which is almost certainly a malformed setup;

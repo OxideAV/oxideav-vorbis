@@ -5,7 +5,7 @@
 //!
 //! Vorbis I §4.3.7 specifies the *inverse* MDCT as the time-domain
 //! reconstruction stage of the §4.3 audio-packet decode pipeline.
-//! The decode-side implementation lives in [`crate::imdct`]. This
+//! The decode-side implementation lives in `crate::imdct`. This
 //! module provides the encode-side counterpart: the forward MDCT
 //! kernel that takes one channel's length-`N` time-domain block (the
 //! pre-overlap, pre-windowed analysis frame the encoder hands to its
@@ -120,13 +120,13 @@
 //!
 //! 1. When `m == n`: the difference is zero, every term is `cos(0) = 1`,
 //!    that summand contributes `N/2`. The sum summand is the §4.3.7
-//!    TDAC "aliased" pair already verified by [`crate::imdct`] (the
+//!    TDAC "aliased" pair already verified by `crate::imdct` (the
 //!    cosine of a multiple of `π(2k+1)` summed over `k` is zero
 //!    unless the step is itself a multiple of `π`, etc.). So
 //!    `(C Cᵀ)[n][n] = N/4`.
 //! 2. When `m != n`: the difference and sum give pure §4.3.7 TDAC
 //!    cancellation pairs — the left-half / right-half symmetry already
-//!    derived in [`crate::imdct`]'s module doc. Some `(m, n)` pairs
+//!    derived in `crate::imdct`'s module doc. Some `(m, n)` pairs
 //!    contribute `±N/4` (the within-frame aliases) and the rest are
 //!    zero. The full `C · Cᵀ` matrix is the §4.3.7 TDAC structure: a
 //!    dimensionality argument explains why it differs from the
@@ -268,7 +268,7 @@ impl std::error::Error for MdctError {}
 /// cosine summation. The bare kernel above is un-normalized; the
 /// Vorbis-specific normalization that pairs with
 /// [`crate::imdct::imdct_naive`] at the §4.3.6 boundary is a
-/// constant scalar (see [`crate::imdct`] doc). A future round will
+/// constant scalar (see `crate::imdct` doc). A future round will
 /// pin its value once fixture traces extend through the post-MDCT
 /// trace point; for now callers either pass `1.0` to inspect the
 /// bare kernel directly or pass a tentative scale they want to
@@ -360,7 +360,7 @@ pub fn mdct_naive_vec(block: &[f32], scale: f32) -> Result<Vec<f32>, MdctError> 
 /// `O(N log N)`. The forward summation shares the inverse kernel's
 /// cosine, `cos((π/M)(n + 1/2 + M/2)(k + 1/2))` with `M = N/2` — only
 /// the roles of the sample index `n` (now summed over) and the
-/// coefficient index `k` (now free) swap. The [`crate::imdct`] Step 1
+/// coefficient index `k` (now free) swap. The `crate::imdct` Step 1
 /// extension identities on the *first* index therefore **fold** the N
 /// input samples into an M-term sequence with identical sign/mirror
 /// bookkeeping (`f[n + Q] += x[n]` for the first quarter,

@@ -81,10 +81,10 @@
 //!
 //! | §4.3.5 case (sign of `M`, `A`) | `new_M` | `new_A` | Forward recovery |
 //! | --- | --- | --- | --- |
-//! | `M > 0`, `A > 0` | `M`     | `M - A` | `M = L`, `A = L - R`; fires when `L > 0 AND |L| ≥ |R|` |
-//! | `M > 0`, `A ≤ 0` | `M + A` | `M`     | `M = R`, `A = L - R`; fires when `R > 0 AND |R| > |L|` |
-//! | `M ≤ 0`, `A > 0` | `M`     | `M + A` | `M = L`, `A = R - L`; fires when `L ≤ 0 AND |L| ≥ |R|` |
-//! | `M ≤ 0`, `A ≤ 0` | `M - A` | `M`     | `M = R`, `A = R - L`; fires when `R < 0 AND |R| > |L|` |
+//! | `M > 0`, `A > 0` | `M`     | `M - A` | `M = L`, `A = L - R`; fires when `L > 0 AND \|L\| ≥ \|R\|` |
+//! | `M > 0`, `A ≤ 0` | `M + A` | `M`     | `M = R`, `A = L - R`; fires when `R > 0 AND \|R\| > \|L\|` |
+//! | `M ≤ 0`, `A > 0` | `M`     | `M + A` | `M = L`, `A = R - L`; fires when `L ≤ 0 AND \|L\| ≥ \|R\|` |
+//! | `M ≤ 0`, `A ≤ 0` | `M - A` | `M`     | `M = R`, `A = R - L`; fires when `R < 0 AND \|R\| > \|L\|` |
 //!
 //! Each `(L, R)` lands in exactly one of the four cases — the
 //! conditions are mutually exclusive and exhaustive, and the boundary
@@ -118,7 +118,7 @@
 //! the element-wise product modelled by [`crate::packet::dot_product`] /
 //! [`crate::packet::dot_product_all`] on the decode side).
 //!
-//! [`factor_spectrum_scalar`] / [`factor_spectrum`] / [`factor_spectrum_all`]
+//! `factor_spectrum_scalar` / [`factor_spectrum`] / [`factor_spectrum_all`]
 //! are the encoder-side inverse: given a target audio spectrum and the
 //! floor curve the encoder has already chosen for the channel, they
 //! recover the residue vector the encoder must quantise and emit so that
