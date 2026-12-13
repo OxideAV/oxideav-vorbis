@@ -23,4 +23,4 @@ oxideav-core = "0.1"
 # and `encode_pcm_to_ogg` / `decode_ogg_to_pcm` are core standalone
 # entry points, so there is no configuration in which the container
 # layer is trimmable.
-oxideav-ogg = "0.1"
+oxideav-ogg = ">=0.1.9, <0.3"
