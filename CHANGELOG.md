@@ -10,6 +10,9 @@ All notable changes to `oxideav-vorbis` are recorded here.
   channel order: the centre was played on the right, the right channel in
   the centre, and the LFE as a surround
 - The decoder states its output (sample format, rate, channels, layout)
+- Frames carry their packet's timestamp when the stream's time base is not
+  the sample (1 ms in Matroska / WebM): they were counted in samples from
+  0 whatever the time base, and started again from 0 after a seek
 
 ## [0.0.14](https://github.com/OxideAV/oxideav-vorbis/compare/v0.0.13...v0.0.14) - 2026-12-13
 

@@ -12,7 +12,13 @@
 //! [`ChannelLayout`] that `output_params` names (the bitstream's own
 //! order differs from three channels up,
 //! [`crate::channel_order`]).
-//! Timestamps count PCM samples (`time_base = 1 / sample_rate`).
+//! A frame takes the timestamp of the packet that completed it, in the
+//! packet's time base; a packet without one is counted on from the last
+//! known. In the time base of the samples themselves (`1 / sample_rate`)
+//! the frames are counted from 0 and the packets' timestamps ignored:
+//! that is the Ogg demuxer's time base, and what it puts on a packet is
+//! its page's granule position — where the packet ends, on the last
+//! packet of each page only.
 //!
 //! The three headers arrive on either of the two carriage shapes
 //! containers use:
@@ -32,7 +38,7 @@ use std::collections::VecDeque;
 
 use oxideav_core::{
     AudioFrame, ChannelLayout, CodecId, CodecParameters, Decoder, Error, Frame, Packet, Result,
-    SampleFormat,
+    SampleFormat, TimeBase,
 };
 
 use crate::audio::AudioDecoderState;
@@ -63,6 +69,9 @@ pub struct VorbisDecoder {
     queue: VecDeque<Frame>,
     /// Running PCM sample position (per channel) for frame PTS.
     position: i64,
+    /// The last packet timestamp and its time base: `position` counts
+    /// from there.
+    anchor: Option<(i64, TimeBase)>,
     /// `flush()` was called: drain then EOF.
     flushed: bool,
 }
@@ -89,6 +98,7 @@ impl VorbisDecoder {
             streaming: None,
             queue: VecDeque::new(),
             position: 0,
+            anchor: None,
             flushed: false,
         }
     }
@@ -121,7 +131,7 @@ impl VorbisDecoder {
         }
         let mut dec = Self::new();
         for packet in &packets {
-            dec.consume_packet(packet)?;
+            dec.consume_packet(packet, None)?;
         }
         debug_assert_eq!(dec.stage, HeaderStage::Audio);
         Ok(dec)
@@ -163,7 +173,11 @@ impl Decoder for VorbisDecoder {
     }
 
     fn send_packet(&mut self, packet: &Packet) -> Result<()> {
-        self.consume_packet(&packet.data)
+        let counted = self
+            .sample_rate()
+            .is_some_and(|rate| packet.time_base == TimeBase::from_rate(rate));
+        let stamp = packet.pts.filter(|_| !counted);
+        self.consume_packet(&packet.data, stamp.map(|pts| (pts, packet.time_base)))
     }
 
     fn receive_frame(&mut self) -> Result<Frame> {
@@ -192,9 +206,9 @@ impl Decoder for VorbisDecoder {
         }
         self.queue.clear();
         self.flushed = false;
-        // Sample position restarts; the demuxer re-stamps packet
-        // timestamps after a seek.
+        // The packets after a seek bring their own timestamps.
         self.position = 0;
+        self.anchor = None;
         Ok(())
     }
 }
@@ -204,7 +218,7 @@ impl VorbisDecoder {
     /// machine / §4.3 audio pipeline — the shared body behind both
     /// [`Decoder::send_packet`] (in-band packets) and
     /// [`VorbisDecoder::with_extradata`] (codec-private headers).
-    fn consume_packet(&mut self, data: &[u8]) -> Result<()> {
+    fn consume_packet(&mut self, data: &[u8], stamp: Option<(i64, TimeBase)>) -> Result<()> {
         let kind = classify_packet(data)
             .map_err(|e| Error::invalid(format!("vorbis: unclassifiable packet: {e}")))?;
         match (self.stage, kind) {
@@ -239,6 +253,10 @@ impl VorbisDecoder {
                 Ok(())
             }
             (HeaderStage::Audio, PacketKind::Audio) => {
+                if stamp.is_some() {
+                    self.anchor = stamp;
+                    self.position = 0;
+                }
                 let (setup, state) = self.setup.as_ref().expect("setup parsed");
                 let streaming = self.streaming.as_mut().expect("streaming built");
                 let mut reader = oxideav_core::bits::BitReaderLsb::new(data);
@@ -257,9 +275,20 @@ impl VorbisDecoder {
                         Some(order) => order.iter().map(|&c| plane(&per_channel_pcm[c])).collect(),
                         None => per_channel_pcm.iter().map(plane).collect(),
                     };
+                    let pts = match self.anchor {
+                        // The packet's own timestamp, without rounding.
+                        Some((pts, _)) if self.position == 0 => pts,
+                        Some((pts, time_base)) => {
+                            let rate = self.id.as_ref().map_or(1, |id| id.audio_sample_rate.max(1));
+                            pts.saturating_add(
+                                TimeBase::from_rate(rate).rescale(self.position, time_base),
+                            )
+                        }
+                        None => self.position,
+                    };
                     let frame = AudioFrame {
                         samples: samples as u32,
-                        pts: Some(self.position),
+                        pts: Some(pts),
                         data,
                     };
                     self.position += samples as i64;

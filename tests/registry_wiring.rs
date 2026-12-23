@@ -11,8 +11,8 @@
 //! the time domain.
 
 use oxideav_core::{
-    AudioFrame, CodecId, CodecParameters, CodecTag, Error, Frame, ProbeContext, RuntimeContext,
-    SampleFormat,
+    AudioFrame, CodecId, CodecParameters, CodecTag, Error, Frame, Packet, ProbeContext,
+    RuntimeContext, SampleFormat, TimeBase,
 };
 use oxideav_vorbis::{make_decoder, make_encoder, register};
 
@@ -526,4 +526,85 @@ fn declared_bit_rate_drives_the_abr_target() {
     params.options = Default::default();
     params.bit_rate = Some(0);
     assert!(make_encoder(&params).is_err(), "zero bit rate refused");
+}
+
+/// A frame carries the timestamp of the packet that completed it, in the
+/// stream's own time base (Matroska counts milliseconds, not samples),
+/// and the ones after a seek start where the seek landed.
+#[test]
+fn frames_carry_the_timestamps_of_their_packets() {
+    let mut params = CodecParameters::audio(CodecId::new("vorbis"));
+    params.sample_rate = Some(48_000);
+    params.channels = Some(1);
+    let mut enc = make_encoder(&params).expect("encoder");
+    let pcm = vec![0.25f32; 48_000 / 5];
+    enc.send_frame(&Frame::Audio(AudioFrame {
+        samples: pcm.len() as u32,
+        pts: Some(0),
+        data: vec![f32_plane(&pcm)],
+    }))
+    .expect("frame");
+    enc.flush().expect("flush");
+    let packets: Vec<Packet> = std::iter::from_fn(|| enc.receive_packet().ok()).collect();
+    let (headers, audio) = packets.split_at(3);
+
+    let ms = TimeBase::new(1, 1_000);
+    let stamped = |i: usize| {
+        Packet::new(0, ms, audio[i].data.clone()).with_pts(7_000 + audio[i].pts.unwrap() / 48)
+    };
+    let mut dec = make_decoder(&CodecParameters::audio(CodecId::new("vorbis"))).expect("decoder");
+    for header in headers {
+        dec.send_packet(header).expect("header");
+    }
+    // The first packet only primes the overlap: it completes no frame.
+    dec.send_packet(&stamped(0)).expect("packet");
+    assert!(matches!(dec.receive_frame(), Err(Error::NeedMore)));
+    for i in 1..4 {
+        let packet = stamped(i);
+        dec.send_packet(&packet).expect("packet");
+        assert_eq!(dec.receive_frame().expect("frame").pts(), packet.pts);
+    }
+    // A packet without a timestamp follows on from the last one: a
+    // frame later is that frame's length later.
+    let last = stamped(3).pts.unwrap();
+    let samples = audio[3].duration.unwrap();
+    dec.send_packet(&Packet::new(0, ms, audio[4].data.clone()))
+        .expect("packet");
+    let pts = dec
+        .receive_frame()
+        .expect("frame")
+        .pts()
+        .expect("counted on");
+    assert!(
+        (pts - (last + samples / 48)).abs() <= 1,
+        "{pts} after {last}"
+    );
+
+    // Seek: the timeline is the new packets', not a count from 0.
+    dec.reset().expect("reset");
+    dec.send_packet(&stamped(6)).expect("packet");
+    let packet = stamped(7);
+    dec.send_packet(&packet).expect("packet");
+    assert_eq!(dec.receive_frame().expect("frame").pts(), packet.pts);
+
+    // The Ogg demuxer stamps the last packet of a page with the page's
+    // granule position, which is where that packet ends: samples stay
+    // counted, or every frame would come one packet late.
+    let mut dec = make_decoder(&CodecParameters::audio(CodecId::new("vorbis"))).expect("decoder");
+    for header in headers {
+        dec.send_packet(header).expect("header");
+    }
+    let samples = TimeBase::from_rate(48_000);
+    for (i, packet) in audio.iter().enumerate().take(6) {
+        let mut paged = Packet::new(0, samples, packet.data.clone());
+        if i == 3 {
+            let end = packet.pts.unwrap() + packet.duration.unwrap();
+            paged = paged.with_pts(end);
+        }
+        dec.send_packet(&paged).expect("packet");
+        if i > 0 {
+            let frame = dec.receive_frame().expect("frame");
+            assert_eq!(frame.pts(), packet.pts, "packet {i}");
+        }
+    }
 }
