@@ -169,6 +169,24 @@ pub fn speaker_layout(channels: u8) -> Option<&'static [Speaker]> {
     })
 }
 
+/// For each channel of `oxideav_core::ChannelLayout::from_count(channels)`,
+/// the encoded-stream channel that carries its speaker. `None` where the
+/// two orders are the same, and above eight channels.
+///
+/// The framework's order is front left, front right, centre, LFE, then
+/// the rest, while §4.3.9 puts the centre second and the LFE last.
+pub(crate) fn framework_order(channels: usize) -> Option<&'static [usize]> {
+    Some(match channels {
+        3 => &[0, 2, 1],
+        5 => &[0, 2, 1, 3, 4],
+        6 => &[0, 2, 1, 5, 3, 4],
+        // `Surround61` names the rear centre before the sides.
+        7 => &[0, 2, 1, 6, 5, 3, 4],
+        8 => &[0, 2, 1, 7, 3, 4, 5, 6],
+        _ => return None,
+    })
+}
+
 /// Return the speaker location carried by encoded-stream channel
 /// `index` of a `channels`-channel mapping-type-0 stream.
 ///

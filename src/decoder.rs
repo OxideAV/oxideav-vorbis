@@ -8,8 +8,11 @@
 //! §4.2.1 packet-kind classifier — then §4.3 audio packets, which run
 //! through the crate's streaming §4.3 pipeline
 //! ([`crate::streaming::StreamingDecoder`]) and surface as planar-f32
-//! [`AudioFrame`]s in bitstream channel order. Timestamps count PCM
-//! samples (`time_base = 1 / sample_rate`).
+//! [`AudioFrame`]s in the channel order of the
+//! [`ChannelLayout`] that `output_params` names (the bitstream's own
+//! order differs from three channels up,
+//! [`crate::channel_order`]).
+//! Timestamps count PCM samples (`time_base = 1 / sample_rate`).
 //!
 //! The three headers arrive on either of the two carriage shapes
 //! containers use:
@@ -28,10 +31,12 @@
 use std::collections::VecDeque;
 
 use oxideav_core::{
-    AudioFrame, CodecId, CodecParameters, Decoder, Error, Frame, Packet, Result, SampleFormat,
+    AudioFrame, ChannelLayout, CodecId, CodecParameters, Decoder, Error, Frame, Packet, Result,
+    SampleFormat,
 };
 
 use crate::audio::AudioDecoderState;
+use crate::channel_order::framework_order;
 use crate::identification::{VorbisIdentificationHeader, parse_identification_header};
 use crate::packet_kind::{PacketKind, classify_packet};
 use crate::setup::{VorbisSetupHeader, parse_setup_header};
@@ -141,6 +146,22 @@ impl Decoder for VorbisDecoder {
         &self.codec_id
     }
 
+    /// The output description, known from the identification header on
+    /// and constant for the life of the decoder.
+    fn output_params(&self) -> Option<CodecParameters> {
+        let id = self.id.as_ref()?;
+        let mut params = CodecParameters::audio(self.codec_id.clone());
+        params.sample_rate = Some(id.audio_sample_rate);
+        params.channels = Some(u16::from(id.audio_channels));
+        params.sample_format = Some(OUTPUT_SAMPLE_FORMAT);
+        // Above eight channels the use of each one is "defined by the
+        // application" (§4.3.9): there is no layout to name.
+        params.channel_layout = (1..=8)
+            .contains(&id.audio_channels)
+            .then(|| ChannelLayout::from_count(u16::from(id.audio_channels)));
+        Some(params)
+    }
+
     fn send_packet(&mut self, packet: &Packet) -> Result<()> {
         self.consume_packet(&packet.data)
     }
@@ -229,10 +250,13 @@ impl VorbisDecoder {
                 } = outcome
                 {
                     let samples = per_channel_pcm.first().map(Vec::len).unwrap_or(0);
-                    let data: Vec<Vec<u8>> = per_channel_pcm
-                        .iter()
-                        .map(|row| row.iter().flat_map(|s| s.to_le_bytes()).collect())
-                        .collect();
+                    let plane = |row: &Vec<f32>| -> Vec<u8> {
+                        row.iter().flat_map(|s| s.to_le_bytes()).collect()
+                    };
+                    let data: Vec<Vec<u8>> = match framework_order(per_channel_pcm.len()) {
+                        Some(order) => order.iter().map(|&c| plane(&per_channel_pcm[c])).collect(),
+                        None => per_channel_pcm.iter().map(plane).collect(),
+                    };
                     let frame = AudioFrame {
                         samples: samples as u32,
                         pts: Some(self.position),
@@ -283,5 +307,5 @@ pub fn make_decoder(params: &CodecParameters) -> Result<Box<dyn Decoder>> {
 }
 
 /// The [`SampleFormat`] the decoder emits: planar 32-bit float, one
-/// plane per bitstream channel.
+/// plane per channel.
 pub const OUTPUT_SAMPLE_FORMAT: SampleFormat = SampleFormat::F32P;

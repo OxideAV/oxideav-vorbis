@@ -4,6 +4,13 @@ All notable changes to `oxideav-vorbis` are recorded here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Surround streams are decoded to, and encoded from, the framework's
+  channel order: the centre was played on the right, the right channel in
+  the centre, and the LFE as a surround
+- The decoder states its output (sample format, rate, channels, layout)
+
 ## [0.0.14](https://github.com/OxideAV/oxideav-vorbis/compare/v0.0.13...v0.0.14) - 2026-12-13
 
 ### Other
