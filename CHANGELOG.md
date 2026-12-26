@@ -4,6 +4,19 @@ All notable changes to `oxideav-vorbis` are recorded here.
 
 ## [Unreleased]
 
+## [0.0.15](https://github.com/OxideAV/oxideav-vorbis/compare/v0.0.14...v0.0.15) - 2026-12-26
+
+### Fixed
+
+- fixup for #14: as_chunks in the new surround test (clippy 1.101)
+- fixup for #14: pin the reorder table against the core layouts, document it
+- fixup for #14: fixture wiring test reads the registry decoder's new channel order
+
+### Other
+
+- Give frames the timestamps of their packets in Matroska / WebM
+- Registry codec: surround in the framework's channel order, output described
+
 ### Fixed
 
 - Surround streams are decoded to, and encoded from, the framework's
