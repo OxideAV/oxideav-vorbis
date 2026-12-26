@@ -138,7 +138,9 @@ impl VorbisDecoder {
     }
 
     /// The stream's sample rate once the identification header has
-    /// been parsed (frame PTS values count samples at this rate).
+    /// been parsed. Frame PTS values count samples at this rate only
+    /// when the packets' time base is `1 / sample_rate`; otherwise they
+    /// are in the packets' time base (see the module documentation).
     #[must_use]
     pub fn sample_rate(&self) -> Option<u32> {
         self.id.as_ref().map(|id| id.audio_sample_rate)

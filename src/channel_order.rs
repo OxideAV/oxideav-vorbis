@@ -19,6 +19,15 @@
 //! Vorbis order for >2 channels) looks each Vorbis-stream channel up
 //! through [`speaker_layout`] and permutes accordingly.
 //!
+//! The crate's registry adapters are such a consumer: the
+//! [`oxideav_core::Decoder`] delivers, and the [`oxideav_core::Encoder`]
+//! accepts, channels in the order of
+//! `oxideav_core::ChannelLayout::from_count(channels)` (front left,
+//! front right, centre, LFE, then the surrounds), so from three
+//! channels up their planes are a permutation of the encoded-stream
+//! order. The packet-level API ([`crate::streaming`],
+//! [`crate::oggfile`]) keeps the encoded-stream order.
+//!
 //! # The mapping (§4.3.9, mapping type 0)
 //!
 //! Verbatim speaker assignment from the Vorbis I spec, where the index
@@ -344,5 +353,58 @@ mod tests {
             }
         }
         assert_eq!(Speaker::Unspecified.label(), "application-defined");
+    }
+
+    /// The framework position of a §4.3.9 speaker in the layout
+    /// `ChannelLayout::from_count(channels)` names. The single surround
+    /// pair of the 4 / 5 / 5.1 layouts ("rear" in §4.3.9) is the
+    /// framework's side pair; 7.1 has both a side and a back pair.
+    fn position(channels: u8, speaker: Speaker) -> oxideav_core::ChannelPosition {
+        use oxideav_core::ChannelPosition as P;
+        match speaker {
+            Speaker::Mono | Speaker::FrontCenter => P::FrontCenter,
+            Speaker::FrontLeft => P::FrontLeft,
+            Speaker::FrontRight => P::FrontRight,
+            Speaker::RearLeft if channels == 8 => P::BackLeft,
+            Speaker::RearRight if channels == 8 => P::BackRight,
+            Speaker::RearLeft | Speaker::SideLeft => P::SideLeft,
+            Speaker::RearRight | Speaker::SideRight => P::SideRight,
+            Speaker::RearCenter => P::BackCenter,
+            Speaker::Lfe => P::LowFrequency,
+            Speaker::Unspecified => unreachable!("only above eight channels"),
+        }
+    }
+
+    #[test]
+    fn framework_order_matches_the_core_layout_of_every_count() {
+        for channels in 1u8..=8 {
+            let coded = speaker_layout(channels).unwrap();
+            let positions =
+                oxideav_core::ChannelLayout::from_count(u16::from(channels)).positions();
+            assert_eq!(positions.len(), coded.len(), "{channels} channels");
+            let order = framework_order(usize::from(channels));
+            if let Some(order) = order {
+                // A permutation: every encoded channel is used once.
+                let mut used = vec![false; coded.len()];
+                assert_eq!(order.len(), coded.len(), "{channels} channels");
+                for &c in order {
+                    assert!(!used[c], "{channels} channels: channel {c} used twice");
+                    used[c] = true;
+                }
+            }
+            for (c, &want) in positions.iter().enumerate() {
+                let from = order.map_or(c, |order| order[c]);
+                assert_eq!(
+                    position(channels, coded[from]),
+                    want,
+                    "{channels} channels, framework channel {c}"
+                );
+            }
+        }
+        // Mono, stereo and quadraphonic streams pass through untouched,
+        // and there is no table above eight channels.
+        for channels in [0, 1, 2, 4, 9, 255] {
+            assert!(framework_order(channels).is_none(), "{channels} channels");
+        }
     }
 }
