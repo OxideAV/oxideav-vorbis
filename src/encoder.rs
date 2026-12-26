@@ -6839,6 +6839,10 @@ impl oxideav_core::Encoder for VorbisStreamEncoder {
             }
         };
         let ch = self.pcm.len();
+        // Frames come in the framework's channel order and are coded in
+        // the §4.3.9 one.
+        let order = crate::channel_order::framework_order(ch);
+        let coded = |c: usize| order.map_or(c, |order| order[c]);
         match self.input_format {
             oxideav_core::SampleFormat::F32P => {
                 if audio.data.len() != ch {
@@ -6847,8 +6851,8 @@ impl oxideav_core::Encoder for VorbisStreamEncoder {
                         audio.data.len()
                     )));
                 }
-                for (row, plane) in self.pcm.iter_mut().zip(&audio.data) {
-                    row.extend(
+                for (c, plane) in audio.data.iter().enumerate() {
+                    self.pcm[coded(c)].extend(
                         plane
                             .as_chunks::<4>()
                             .0
@@ -6862,7 +6866,7 @@ impl oxideav_core::Encoder for VorbisStreamEncoder {
                     oxideav_core::Error::invalid("vorbis encoder: interleaved frame has no plane")
                 })?;
                 for (i, b) in plane.as_chunks::<4>().0.iter().enumerate() {
-                    self.pcm[i % ch].push(f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+                    self.pcm[coded(i % ch)].push(f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
                 }
             }
             other => {

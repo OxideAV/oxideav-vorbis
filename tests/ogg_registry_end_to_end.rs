@@ -63,7 +63,9 @@ fn wav_s16(data: &[u8]) -> Vec<i16> {
 /// Open `ogg` through the container demuxer with the registry as the
 /// codec resolver, build the decoder through the registered factory
 /// from the demuxer's `StreamInfo`, decode every demuxed packet, and
-/// return the per-channel PCM rows (bitstream channel order).
+/// return the per-channel PCM rows, in the order the registry decoder
+/// delivers them: that of the stream's `ChannelLayout` (the §4.3.9
+/// bitstream order is rearranged from three channels up).
 ///
 /// Asserts the wiring invariants along the way: the codec id resolves
 /// to `"vorbis"`, the demuxer republished the consumed headers as
@@ -135,10 +137,11 @@ fn decode_via_registry(name: &str, ogg: Vec<u8>) -> Vec<Vec<f32>> {
 
 /// Decode a fixture's `input.ogg` through the full container → registry
 /// → PCM chain and compare against its `expected.wav` within the
-/// documented ±1 s16 tolerance. `wav_from_bitstream[w]` is the §4.3.9
-/// permutation mapping WAV interleave slot `w` to its bitstream
-/// channel (identity for mono / stereo).
-fn assert_registry_decode_matches_reference(dir: &str, wav_from_bitstream: &[usize]) {
+/// documented ±1 s16 tolerance. `wav_from_decoded[w]` names the decoded
+/// plane that feeds WAV interleave slot `w`: the identity, since the
+/// registry decoder delivers the framework's channel order, which is
+/// the WAV one for every staged layout.
+fn assert_registry_decode_matches_reference(dir: &str, wav_from_decoded: &[usize]) {
     let base = format!("{}/{dir}", fixtures_root());
     let ogg = std::fs::read(format!("{base}/input.ogg")).expect("fixture input.ogg present");
     let wav = std::fs::read(format!("{base}/expected.wav")).expect("expected.wav present");
@@ -147,7 +150,7 @@ fn assert_registry_decode_matches_reference(dir: &str, wav_from_bitstream: &[usi
 
     let per_ch = decode_via_registry(dir, ogg);
     let ch = per_ch.len();
-    assert_eq!(ch, wav_from_bitstream.len(), "{dir}: channel count");
+    assert_eq!(ch, wav_from_decoded.len(), "{dir}: channel count");
     let frames = per_ch[0].len();
     assert!(
         frames * ch >= expected.len(),
@@ -160,8 +163,8 @@ fn assert_registry_decode_matches_reference(dir: &str, wav_from_bitstream: &[usi
     let mut max_diff = 0i32;
     let mut mismatches = 0usize;
     for f in 0..exp_frames {
-        for (wav_slot, &bitstream_ch) in wav_from_bitstream.iter().enumerate() {
-            let dec = (per_ch[bitstream_ch][f] * 32768.0)
+        for (wav_slot, &decoded_ch) in wav_from_decoded.iter().enumerate() {
+            let dec = (per_ch[decoded_ch][f] * 32768.0)
                 .round()
                 .clamp(-32768.0, 32767.0) as i32;
             let exp = expected[f * ch + wav_slot] as i32;
@@ -180,8 +183,8 @@ fn assert_registry_decode_matches_reference(dir: &str, wav_from_bitstream: &[usi
     );
 }
 
-/// Every staged single-logical-stream fixture, with its §4.3.9 WAV
-/// permutation. The chained two-stream fixture is exercised by
+/// Every staged single-logical-stream fixture, with its decoded-plane
+/// to WAV-slot permutation. The chained two-stream fixture is exercised by
 /// `chained_stream_decode` at the packet layer; the demuxer models a
 /// chained link as a stream restart, which is a container-level story
 /// this wiring suite doesn't re-pin.
@@ -204,10 +207,11 @@ fn single_stream_fixtures() -> Vec<(&'static str, Vec<usize>)> {
         ("transient-blocksize-switch", id1.clone()),
         ("with-vorbis-comment-tags", id1.clone()),
         ("with-attached-picture", id1),
-        // 5.1: decoder emits §4.3.2 bitstream order; the WAV
-        // interleaves [FL, FR, FC, LFE, BL, BR] (see
-        // fixture_pcm_decode for the §4.3.9 derivation).
-        ("5.1-channel-48000-q5", vec![0, 2, 1, 5, 3, 4]),
+        // 5.1: the WAV interleaves [FL, FR, FC, LFE, BL, BR], which is
+        // the order the registry decoder delivers (`Surround51`). The
+        // §4.3.9 bitstream order [FL, FC, FR, RL, RR, LFE] is pinned at
+        // the packet layer by fixture_pcm_decode.
+        ("5.1-channel-48000-q5", vec![0, 1, 2, 3, 4, 5]),
     ]
 }
 
