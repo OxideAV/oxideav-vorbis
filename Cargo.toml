@@ -14,7 +14,7 @@ keywords = ["multimedia", "audio", "vorbis", "ogg", "codec"]
 categories = ["multimedia::encoding", "multimedia::audio"]
 
 [dependencies]
-oxideav-core = "0.1"
+oxideav-core = "0.3"
 # RFC 3533 Ogg page transport (framing, lacing, CRC, pagination). The
 # Vorbis-specific §A.2 mapping rules (header ordering, granule
 # semantics, end-trim) stay in this crate; the codec-agnostic
