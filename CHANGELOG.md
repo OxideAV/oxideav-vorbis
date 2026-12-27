@@ -4,6 +4,12 @@ All notable changes to `oxideav-vorbis` are recorded here.
 
 ## [Unreleased]
 
+## [0.0.16](https://github.com/OxideAV/oxideav-vorbis/compare/v0.0.15...v0.0.16) - 2026-12-27
+
+### Other
+
+- Require oxideav-core 0.3
+
 ## [0.0.15](https://github.com/OxideAV/oxideav-vorbis/compare/v0.0.14...v0.0.15) - 2026-12-26
 
 ### Fixed
